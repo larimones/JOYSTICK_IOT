@@ -139,9 +139,4 @@ Você verá a arena com a nave. Mova o joystick e pressione o botão!
 - F12 → Console: olhe se há erro de WebSocket
 - Verifique que `flask-socketio` foi instalado
 
-## Pontos pra destacar na apresentação
-
-1. **Dois protocolos:** HTTP (stateless, request/response — ESP→servidor) e WebSocket (full-duplex, low-latency — servidor→browser). Justifica a escolha pelo perfil de cada um.
-2. **Python como hub:** desacopla o sensor (ESP) da interface (browser), permitindo trocar qualquer um dos lados sem alterar o outro.
-3. **Tempo real:** delay end-to-end fica em ~150ms (100ms de amostragem + ~50ms de rede), perceptível como fluido.
-4. **Escalável:** vários navegadores podem conectar ao mesmo tempo (multicast via WebSocket).
+Autores: Larissa Mones Bedin e Sandro Altenhofen Júnior
