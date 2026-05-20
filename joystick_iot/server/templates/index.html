@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Joystick IoT - Controle de Nave + LED</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', Roboto, sans-serif;
+    background: linear-gradient(135deg, #0f1729, #1a2547);
+    color: #e8eef8;
+    min-height: 100vh;
+    padding: 20px;
+  }
+  h1 { text-align: center; margin-bottom: 4px; font-size: 1.8rem; }
+  .subtitle { text-align: center; color: #8aa0c8; margin-bottom: 24px; font-size: 0.9rem; }
+
+  .container { max-width: 1100px; margin: 0 auto; }
+  .grid {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 20px;
+  }
+  @media (max-width: 768px) { .grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 20px;
+    backdrop-filter: blur(10px);
+    margin-bottom: 12px;
+  }
+  .card h2 { font-size: 1.1rem; margin-bottom: 12px; color: #a8c0f0; }
+
+  #arena {
+    background: #0a0f1f;
+    border: 2px solid #2a3a6a;
+    border-radius: 8px;
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16/9;
+  }
+
+  .stat {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+  }
+  .stat:last-child { border-bottom: none; }
+  .stat-label { color: #8aa0c8; font-size: 0.85rem; }
+  .stat-value { font-weight: 600; font-family: 'Courier New', monospace; }
+
+  .badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .badge.on  { background: #1e5a2e; color: #7fee9c; }
+  .badge.off { background: #5a1e1e; color: #ee7f7f; }
+
+  .barra-container {
+    position: relative;
+    height: 28px;
+    background: #0a0f1f;
+    border-radius: 14px;
+    overflow: hidden;
+    margin-top: 8px;
+  }
+  .barra-centro {
+    position: absolute;
+    left: 50%; top: 0; bottom: 0;
+    width: 2px;
+    background: rgba(255,255,255,0.3);
+    z-index: 2;
+  }
+  .barra-preench {
+    position: absolute;
+    top: 0; bottom: 0;
+    left: 50%;
+    background: linear-gradient(90deg, #4a8fee, #7fb0ff);
+    transition: width 0.05s, transform 0.05s;
+    width: 0;
+  }
+  .barra-preench.esq { background: linear-gradient(270deg, #4a8fee, #7fb0ff); }
+
+  .placar {
+    text-align: center;
+    padding: 16px;
+    background: linear-gradient(135deg, #2a4080, #3a55a0);
+  }
+  .placar-valor { font-size: 2.5rem; font-weight: 700; color: #ffea7f; }
+  .placar-label { font-size: 0.8rem; color: #c8d4f0; text-transform: uppercase; letter-spacing: 1px; }
+
+  button {
+    background: #4a5a8a;
+    color: white;
+    border: none;
+    padding: 10px 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.9rem;
+    width: 100%;
+    transition: background 0.2s;
+  }
+  button:hover { background: #5a6aaa; }
+
+  /* ===== Botão do LED ===== */
+  .led-card { text-align: center; }
+  .led-visual {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    margin: 8px auto 16px;
+    background: radial-gradient(circle at 35% 30%, #3a3a3a, #1a1a1a);
+    border: 3px solid #2a2a2a;
+    transition: all 0.3s;
+    box-shadow: inset 0 0 12px rgba(0,0,0,0.6);
+  }
+  .led-visual.on {
+    background: radial-gradient(circle at 35% 30%, #fff8a0, #ffd700 50%, #ff8800);
+    border-color: #ffaa00;
+    box-shadow:
+      0 0 20px #ffaa00,
+      0 0 40px #ff8800,
+      inset 0 0 12px rgba(255,255,255,0.4);
+  }
+  .led-btn {
+    background: linear-gradient(135deg, #5a4080, #7a55a0);
+    font-size: 1rem;
+    font-weight: 600;
+    padding: 14px;
+  }
+  .led-btn:hover { background: linear-gradient(135deg, #6a50a0, #8a65c0); }
+  .led-btn.on {
+    background: linear-gradient(135deg, #806020, #a08040);
+  }
+  .led-btn.on:hover { background: linear-gradient(135deg, #a07030, #c09050); }
+
+  .info {
+    font-size: 0.75rem;
+    color: #6a7a9a;
+    margin-top: 16px;
+    text-align: center;
+    line-height: 1.6;
+  }
+
+  .conn-dot {
+    display: inline-block;
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: #5a1e1e;
+    margin-right: 6px;
+  }
+  .conn-dot.on { background: #2eee5c; box-shadow: 0 0 8px #2eee5c; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h1>🕹️ Joystick IoT — Controle de Nave + LED</h1>
+  <p class="subtitle">ESP8266 ⇄ Flask ⇄ Browser | HTTP + WebSocket | TCC2 UNOESC Chapecó</p>
+
+  <div class="grid">
+    <!-- COLUNA ESQUERDA -->
+    <div>
+      <div class="card">
+        <h2>🚀 Arena</h2>
+        <canvas id="arena" width="800" height="450"></canvas>
+        <p class="info">
+          Mova o joystick para controlar a nave. Pressione o botão (SW) para atirar e ganhar pontos!
+        </p>
+      </div>
+    </div>
+
+    <!-- COLUNA DIREITA -->
+    <div>
+      <div class="card placar">
+        <div class="placar-label">Pontuação</div>
+        <div class="placar-valor" id="pontuacao">0</div>
+      </div>
+
+      <!-- CONTROLE DO LED -->
+      <div class="card led-card">
+        <h2>💡 LED Embutido da ESP</h2>
+        <div class="led-visual" id="led-visual"></div>
+        <button class="led-btn" id="led-btn" onclick="toggleLED()">
+          <span id="led-btn-text">Ligar LED</span>
+        </button>
+        <p class="info">
+          O comando é enviado via WebSocket ao servidor Python,<br>
+          que devolve o estado para a ESP na próxima resposta HTTP.
+        </p>
+      </div>
+
+      <div class="card">
+        <h2>📡 Status</h2>
+        <div class="stat">
+          <span class="stat-label">Conexão ESP</span>
+          <span class="stat-value">
+            <span class="conn-dot" id="conn-dot"></span>
+            <span id="conn-text">aguardando...</span>
+          </span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Última leitura</span>
+          <span class="stat-value" id="timestamp">--:--:--</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>🎮 Joystick</h2>
+        <div class="stat">
+          <span class="stat-label">Eixo X (cru)</span>
+          <span class="stat-value" id="x-raw">512</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Eixo X (norm)</span>
+          <span class="stat-value" id="x-norm">0.00</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Direção</span>
+          <span class="stat-value" id="direcao">centro</span>
+        </div>
+        <div class="barra-container">
+          <div class="barra-centro"></div>
+          <div class="barra-preench" id="barra"></div>
+        </div>
+        <div class="stat" style="margin-top: 12px;">
+          <span class="stat-label">Botão SW</span>
+          <span class="badge off" id="sw-badge">SOLTO</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Cliques totais</span>
+          <span class="stat-value" id="cliques">0</span>
+        </div>
+      </div>
+
+      <button onclick="resetar()">🔄 Resetar Pontuação</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============ WEBSOCKET ============
+const socket = io();
+let ledEstado = false;
+
+socket.on('connect', () => {
+  console.log('WebSocket conectado');
+});
+
+socket.on('joystick_update', (data) => {
+  document.getElementById('x-raw').textContent = data.x_raw;
+  document.getElementById('x-norm').textContent = data.x_norm.toFixed(2);
+  document.getElementById('direcao').textContent = data.direcao;
+  document.getElementById('cliques').textContent = data.cliques;
+  document.getElementById('pontuacao').textContent = data.pontuacao;
+  document.getElementById('timestamp').textContent = data.timestamp;
+
+  const badge = document.getElementById('sw-badge');
+  if (data.sw) {
+    badge.textContent = 'PRESSIONADO';
+    badge.className = 'badge on';
+  } else {
+    badge.textContent = 'SOLTO';
+    badge.className = 'badge off';
+  }
+
+  const barra = document.getElementById('barra');
+  const pct = Math.abs(data.x_norm) * 50;
+  if (data.x_norm >= 0) {
+    barra.style.left = '50%';
+    barra.style.width = pct + '%';
+    barra.classList.remove('esq');
+  } else {
+    barra.style.left = (50 - pct) + '%';
+    barra.style.width = pct + '%';
+    barra.classList.add('esq');
+  }
+
+  document.getElementById('conn-dot').classList.add('on');
+  document.getElementById('conn-text').textContent = 'conectado';
+
+  // Sincroniza visual do LED com estado do servidor
+  if (typeof data.led !== 'undefined') {
+    atualizarVisualLED(data.led);
+  }
+
+  // Jogo
+  jogo.velocidadeNave = data.x_norm * 6;
+  if (data.sw && !jogo.botaoAnterior) {
+    jogo.atirar();
+  }
+  jogo.botaoAnterior = data.sw;
+  if (data.cliques > jogo.ultimosCliques) {
+    jogo.adicionarAlvo();
+    jogo.ultimosCliques = data.cliques;
+  }
+});
+
+socket.on('esp_status', (data) => {
+  if (!data.conectado) {
+    document.getElementById('conn-dot').classList.remove('on');
+    document.getElementById('conn-text').textContent = 'desconectado';
+  }
+});
+
+socket.on('reset_done', () => {
+  jogo.tiros = [];
+  jogo.alvos = [];
+});
+
+socket.on('led_status', (data) => {
+  atualizarVisualLED(data.led);
+});
+
+// ============ CONTROLE DO LED ============
+function toggleLED() {
+  socket.emit('led_comando', { acao: 'toggle' });
+}
+
+function atualizarVisualLED(ligado) {
+  ledEstado = ligado;
+  const visual = document.getElementById('led-visual');
+  const btn = document.getElementById('led-btn');
+  const txt = document.getElementById('led-btn-text');
+
+  if (ligado) {
+    visual.classList.add('on');
+    btn.classList.add('on');
+    txt.textContent = '💡 Desligar LED';
+  } else {
+    visual.classList.remove('on');
+    btn.classList.remove('on');
+    txt.textContent = '💡 Ligar LED';
+  }
+}
+
+function resetar() {
+  fetch('/reset', { method: 'POST' });
+}
+
+// ============ JOGO ============
+const canvas = document.getElementById('arena');
+const ctx = canvas.getContext('2d');
+
+const jogo = {
+  nave: { x: 400, y: 400, w: 30, h: 20 },
+  velocidadeNave: 0,
+  botaoAnterior: false,
+  ultimosCliques: 0,
+  tiros: [],
+  alvos: [],
+
+  adicionarAlvo() {
+    this.alvos.push({
+      x: Math.random() * (canvas.width - 30) + 15,
+      y: 30 + Math.random() * 100,
+      raio: 15,
+      cor: `hsl(${Math.random()*360}, 70%, 60%)`,
+    });
+  },
+
+  atirar() {
+    this.tiros.push({
+      x: this.nave.x + this.nave.w/2,
+      y: this.nave.y,
+      vy: -8,
+    });
+  },
+
+  atualizar() {
+    this.nave.x += this.velocidadeNave;
+    if (this.nave.x < 0) this.nave.x = 0;
+    if (this.nave.x > canvas.width - this.nave.w) this.nave.x = canvas.width - this.nave.w;
+
+    this.tiros = this.tiros.filter(t => {
+      t.y += t.vy;
+      return t.y > -10;
+    });
+
+    for (let i = this.alvos.length - 1; i >= 0; i--) {
+      const a = this.alvos[i];
+      for (let j = this.tiros.length - 1; j >= 0; j--) {
+        const t = this.tiros[j];
+        const dx = t.x - a.x;
+        const dy = t.y - a.y;
+        if (Math.sqrt(dx*dx + dy*dy) < a.raio) {
+          this.alvos.splice(i, 1);
+          this.tiros.splice(j, 1);
+          break;
+        }
+      }
+    }
+  },
+
+  desenhar() {
+    ctx.fillStyle = '#0a0f1f';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = 'rgba(74, 143, 238, 0.1)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < canvas.width; x += 40) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+    }
+    for (let y = 0; y < canvas.height; y += 40) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+    }
+
+    this.alvos.forEach(a => {
+      ctx.fillStyle = a.cor;
+      ctx.beginPath();
+      ctx.arc(a.x, a.y, a.raio, 0, Math.PI*2);
+      ctx.fill();
+      ctx.strokeStyle = 'white';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    });
+
+    ctx.fillStyle = '#ffea7f';
+    this.tiros.forEach(t => {
+      ctx.fillRect(t.x - 2, t.y, 4, 10);
+    });
+
+    ctx.fillStyle = '#4a8fee';
+    ctx.beginPath();
+    ctx.moveTo(this.nave.x + this.nave.w/2, this.nave.y);
+    ctx.lineTo(this.nave.x, this.nave.y + this.nave.h);
+    ctx.lineTo(this.nave.x + this.nave.w, this.nave.y + this.nave.h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#7fb0ff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    if (this.alvos.length === 0) {
+      ctx.fillStyle = 'rgba(255,255,255,0.4)';
+      ctx.font = '16px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Pressione o botão do joystick para gerar alvos!', canvas.width/2, canvas.height/2);
+    }
+  },
+};
+
+function loop() {
+  jogo.atualizar();
+  jogo.desenhar();
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+
+</body>
+</html>
